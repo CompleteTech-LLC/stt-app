@@ -2,9 +2,9 @@
 
 # Signal STT
 
-Secure full-stack speech-to-text app built with Next.js, React, TypeScript, and server-side OpenAI API calls. It is for developers who want a small, self-hosted transcription UI (live microphone or file upload) that keeps the OpenAI API key on the server.
+Signal STT is a self-hosted transcription workspace for live microphone input and uploaded media. It keeps the OpenAI API key on the server. OpenAI processes transcription requests when you use either input mode.
 
-Status: early prototype (version 0.1.0, not published as a package). It needs your own OpenAI API key and a project with access to the configured transcription models. To try it, see [Setup](#setup).
+The repository is an early prototype for developers running the app from source. [Set it up locally](#setup), then see [Privacy and Security](#privacy-and-security) before deploying it for other users.
 
 ## Overview
 
@@ -166,14 +166,16 @@ The app never prints, logs, or exposes the raw key. `npm run validate:env` check
 
 ## Setup
 
+Install the locked dependencies and copy the settings template. Set the server key using [the key setup instructions](#secure-key-setup).
+
 ```bash
-npm install
+npm ci
 cp .env.example .env.local
-# edit .env.local and set OPENAI_API_KEY through a secure local editor
+npm run validate:env
 npm run dev
 ```
 
-Open `http://localhost:3000`.
+Open `http://localhost:3000`. Try File Upload with non-sensitive test audio, then confirm that the transcript can be exported. Use Live Mic on localhost or an HTTPS deployment so the browser can grant microphone access.
 
 ## Commands
 

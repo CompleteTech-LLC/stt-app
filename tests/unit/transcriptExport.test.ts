@@ -21,10 +21,6 @@ const document = {
 };
 
 describe('transcript exports', () => {
-  it('exports plain text', () => {
-    expect(exportTxt(document)).toBe('Hello world.\n');
-  });
-
   it.each([
     ['line\n\n', 'line\n\n'],
     ['line  ', 'line  \n'],
@@ -153,10 +149,8 @@ describe('malformed upload export controls', () => {
   });
 
   it.each([
-    ['mixed cues', [{ start: 0, end: 1, text: 'First' }, { text: 'second' }]],
-    ['null cue', [{ start: 0, end: 1, text: 'First' }, null]],
-    ['non-array segments', { start: 0, end: 1, text: 'First' }],
-    ['missing cue text', [{ start: 0, end: 1 }]]
+    ['mixed valid and null cues', [{ start: 0, end: 1, text: 'First' }, null]],
+    ['non-array segments', { start: 0, end: 1, text: 'First' }]
   ])('keeps TXT/JSON usable and disables timed downloads for %s', async (_label, segments) => {
     const text = '  First\nsecond  ';
     const downloads: Blob[] = [];

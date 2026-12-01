@@ -42,17 +42,6 @@ describe('ordered live utterances', () => {
     expect(items.update('A', 'final', 'first')).toBe('first second');
   });
 
-  it('rejects anonymous events without treating event IDs as utterance IDs', () => {
-    const items = new LiveUtterances();
-    items.update(undefined, 'partial', 'deleted');
-    expect(items.error).toMatch(/item ID.*Stop and Start/);
-    items.discard();
-    expect(items.update(undefined, 'final', 'deleted', 'final-event')).toBe('');
-    expect(items.update(undefined, 'final', 'deleted', 'final-event')).toBe('');
-    expect(items.update(undefined, 'final', 'new', 'new-event')).toBe('');
-    expect(items.preview()).toBe('');
-  });
-
   it('holds a final whose known predecessor has not registered yet', () => {
     const items = new LiveUtterances();
     items.register('B', 'A');
@@ -357,11 +346,11 @@ describe('ordered live utterances', () => {
   });
 
   it.each([null, { bad: true }, undefined, '', 42])(
-    'rejects malformed item ID %s without guessing a new identity',
+    'rejects malformed item ID %s even when the event has an ID',
     (id) => {
       const items = new LiveUtterances();
-      expect(items.update(id, 'final', '')).toBe('');
-      expect(items.error).toMatch(/item ID/);
+      expect(items.update(id, 'partial', 'unbound draft', 'valid-event')).toBe('');
+      expect(items.error).toMatch(/item ID.*Stop and Start/);
       expect(items.update('B', 'final', 'next')).toBe('');
       expect(items.preview()).toBe('');
     }
@@ -470,6 +459,8 @@ describe('ordered live utterances', () => {
     for (let index = 1; index < 4096; index++) {
       expect(items.trackEvent(`registration-${index}`, '{}')).toBe('accepted');
     }
+    expect(items.trackEvent('registration-1', '{}')).toBe('duplicate');
+    expect(items.error).toBe('');
     expect(items.trackEvent('one-too-many', '{}')).toBe('rejected');
     expect(items.error).toMatch(/event limit/);
     expect(items.finish()).toBe('saved');

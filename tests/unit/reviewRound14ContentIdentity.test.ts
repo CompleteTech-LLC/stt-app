@@ -216,21 +216,6 @@ describe('LiveUtterances content identity', () => {
     expect(capture.finish()).toBe('retained partial');
   });
 
-  it('fences at the event-count bound without evicting identities or pending text', () => {
-    const capture = new Capture();
-    capture.register('item', null);
-    capture.update('item', 'partial', 'retained partial', 'draft-event', 0);
-    for (let index = 0; index < 4095; index++) {
-      const eventId = `event-${index}`;
-      expect(capture.tracker.trackEvent(eventId, JSON.stringify({ event_id: eventId }))).toBe(
-        'accepted'
-      );
-    }
-    expect(capture.tracker.trackEvent('overflow', '{"event_id":"overflow"}')).toBe('rejected');
-    expect(capture.tracker.error).toMatch(/limit/i);
-    expect(capture.finish()).toContain('retained partial');
-  });
-
   it('retains accepted text on a bounded-ID rejection and ignores events after finish', () => {
     const capture = new Capture();
     capture.register('item', null);

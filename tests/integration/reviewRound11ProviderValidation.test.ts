@@ -1,10 +1,13 @@
 // @vitest-environment node
 
+import { inspect } from 'node:util';
+
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { POST as realtimeCall } from '@/app/api/realtime/call/route';
 import { POST as transcribe } from '@/app/api/transcribe/route';
+import { logger } from '@/src/lib/logging';
 import { transcribeFile } from '@/src/server/fileTranscription';
 import { resetRateLimits } from '@/src/server/rateLimit';
 
@@ -26,10 +29,13 @@ const marker = 'synthetic-private-provider-detail';
 const credentials = Buffer.from('synthetic-user:synthetic-password').toString('base64');
 const authorization = `Basic ${credentials}`;
 const invalidResponseMessage = 'OpenAI transcription service returned an invalid response.';
+const logMethods = ['info', 'warn', 'error'] as const;
+const consoleMethods = ['log', 'info', 'warn', 'error', 'debug'] as const;
 const malformedResponses: Array<[string, unknown]> = [
   ['null result', null],
   ['undefined result', undefined],
   ['array result', [{ text: marker }]],
+  ['empty array result', []],
   ['array with a text property', Object.assign([], { text: marker })],
   ['string result', marker],
   ['number result', 42],
@@ -73,11 +79,13 @@ const realtimeRequest = (signal?: AbortSignal, authenticated = true) =>
   });
 
 const capturedLogs = () =>
-  JSON.stringify([
-    ...vi.mocked(console.info).mock.calls,
-    ...vi.mocked(console.warn).mock.calls,
-    ...vi.mocked(console.error).mock.calls
-  ]);
+  inspect(
+    [
+      ...logMethods.map((method) => vi.mocked(logger[method]).mock.calls),
+      ...consoleMethods.map((method) => vi.mocked(console[method]).mock.calls)
+    ],
+    { depth: null, showHidden: true, maxArrayLength: null, maxStringLength: null }
+  );
 
 beforeEach(() => {
   synthetic.config = {
@@ -92,9 +100,8 @@ beforeEach(() => {
     'fetch',
     vi.fn(() => Promise.reject(new Error('Unexpected network request in synthetic test')))
   );
-  vi.spyOn(console, 'info').mockImplementation(() => {});
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
-  vi.spyOn(console, 'error').mockImplementation(() => {});
+  for (const method of consoleMethods) vi.spyOn(console, method).mockImplementation(() => {});
+  for (const method of logMethods) vi.spyOn(logger, method);
   resetRateLimits();
 });
 
@@ -107,11 +114,13 @@ afterEach(() => {
 });
 
 describe('file transcription response validation', () => {
-  it.each(malformedResponses)('rejects %s in the actual adapter', async (_label, result) => {
-    const create = vi.fn().mockResolvedValue(result);
+  it('rejects an array carrying text and omits the language in auto mode', async () => {
+    const create = vi.fn().mockResolvedValue(Object.assign([], { text: marker }));
     const client = { audio: { transcriptions: { create } } };
 
-    await expect(transcribeFile(input(), client as never)).rejects.toMatchObject({
+    await expect(
+      transcribeFile({ ...input(), language: 'auto' }, client as never)
+    ).rejects.toMatchObject({
       code: 'UPSTREAM_ERROR',
       message: invalidResponseMessage,
       status: 502,
@@ -120,7 +129,7 @@ describe('file transcription response validation', () => {
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         model: 'gpt-4o-mini-transcribe',
-        language: 'en',
+        language: undefined,
         prompt: `${marker}-prompt`,
         response_format: 'json'
       }),
@@ -148,9 +157,10 @@ describe('file transcription response validation', () => {
         { signal: request.signal }
       );
       expect(JSON.stringify(body)).not.toContain(marker);
-      expect(capturedLogs()).toContain('transcription_failed');
-      expect(capturedLogs()).not.toContain('transcription_completed');
-      expect(capturedLogs()).not.toContain(marker);
+      const logs = capturedLogs();
+      expect(logs).toContain('transcription_failed');
+      expect(logs).not.toContain('transcription_completed');
+      expect(logs).not.toContain(marker);
       expect(fetch).not.toHaveBeenCalled();
     }
   );

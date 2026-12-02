@@ -1,0 +1,70 @@
+{
+ "outputs": {
+  "banner.png": {
+   "bytes": 58036,
+   "chips": [
+    {
+     "box": [
+      520,
+      243.0,
+      99.5,
+      38
+     ],
+     "kind": "key",
+     "source": "cli",
+     "text": "Node.js"
+    },
+    {
+     "box": [
+      631.5,
+      243.0,
+      96.1,
+      38
+     ],
+     "kind": "attr",
+     "source": "cli",
+     "text": "Docker"
+    },
+    {
+     "box": [
+      739.6,
+      243.0,
+      80.1,
+      38
+     ],
+     "kind": "attr",
+     "source": "cli",
+     "text": "Tests"
+    }
+   ],
+   "fingerprint": "5253549deebfc562aedbf0239efb37b23e056886ceabda6da60da2edaab642b0",
+   "icon_source": "cli",
+   "px": [
+    1280,
+    360
+   ],
+   "repository_id": 1264728736,
+   "scale": 1,
+   "sha256": "aa5cb2256b1e966ebe1375a6c58560db550ab407ae94e6cc5146912ff242abbb",
+   "staged_description": {
+    "live_description_sha256": "df8192eb8c1f616bd55109c9f7d3a20456e2c9348f88a18fcb5c7671b421afe6",
+    "sha256": "a2bf98917861ddbb375cd66fb0a4f04806c8a1a25feb2cd4eaad5e5d57dba659",
+    "text": "Manage deployment configuration for Signal STT."
+   }
+  },
+  "card.svg": {
+   "bytes": 19114,
+   "fingerprint": "5253549deebfc562aedbf0239efb37b23e056886ceabda6da60da2edaab642b0",
+   "repository_id": 1264728736,
+   "sha256": "2d96eda20e3c172ad22750dcbb73a069c1c6e8df7ef1594bcfb494b64ee39dca",
+   "staged_description": {
+    "live_description_sha256": "df8192eb8c1f616bd55109c9f7d3a20456e2c9348f88a18fcb5c7671b421afe6",
+    "sha256": "a2bf98917861ddbb375cd66fb0a4f04806c8a1a25feb2cd4eaad5e5d57dba659",
+    "text": "Manage deployment configuration for Signal STT."
+   }
+  }
+ },
+ "schema": 1,
+ "skill_version": "1.0.0",
+ "standard": "ct-std-v1"
+}

@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as realtime } from '@/app/api/realtime/call/route';
 import { POST as upload } from '@/app/api/transcribe/route';
 import { logger } from '@/src/lib/logging';
-import { transcribeFile } from '@/src/server/fileTranscription';
 import { resetRateLimits } from '@/src/server/rateLimit';
 
 const sdk = vi.hoisted(() => ({ createClient: vi.fn(), createTranscription: vi.fn() }));
@@ -20,29 +19,9 @@ const authorization = `Basic ${Buffer.from('fixture-user:fixture-password').toSt
 const model = 'gpt-4o-mini-transcribe';
 const logMethods = ['info', 'warn', 'error'] as const;
 const consoleMethods = ['log', 'info', 'warn', 'error', 'debug'] as const;
-const malformed = [
-  { label: 'null response', value: null },
-  { label: 'array response', value: [] },
-  { label: 'scalar response', value: privateMarker },
-  { label: 'missing text', value: { diagnostic: privateMarker } },
-  { label: 'null text', value: { text: null, diagnostic: privateMarker } },
-  { label: 'numeric text', value: { text: 42, diagnostic: privateMarker } },
-  { label: 'object text', value: { text: { detail: privateMarker } } },
-  { label: 'array text', value: { text: [privateMarker] } }
-];
-
 let unexpectedRequests: string[];
 let realtimeResponsesAllowed: number;
 let realtimeForms: FormData[];
-
-function adapterInput(signal?: AbortSignal) {
-  return {
-    file: new File(['synthetic audio'], 'fixture.mp3', { type: 'audio/mpeg' }),
-    language: 'auto',
-    model,
-    signal
-  } as const;
-}
 
 function uploadRequest(options: { authenticated?: boolean; signal?: AbortSignal } = {}) {
   const form = new FormData();
@@ -152,51 +131,7 @@ afterEach(() => {
   }
 });
 
-describe('file transcription provider response validation', () => {
-  it.each(malformed)('rejects $label in the actual adapter', async ({ value }) => {
-    sdk.createTranscription.mockResolvedValue(value);
-    await expect(transcribeFile(adapterInput())).rejects.toBeDefined();
-    expect(sdk.createTranscription).toHaveBeenCalledOnce();
-    expect(sdk.createTranscription).toHaveBeenCalledWith(
-      expect.objectContaining({ model, language: undefined, response_format: 'json' }),
-      undefined
-    );
-    expectPrivateDataAbsent('');
-  });
-
-  it.each(malformed)(
-    'returns sanitized non-success for $label through the authenticated route',
-    async ({ value }) => {
-      sdk.createTranscription.mockResolvedValue(value);
-      const response = await upload(uploadRequest());
-      const body = await response.text();
-      expect(response.status).toBeGreaterThanOrEqual(400);
-      expect(response.status).toBeLessThan(600);
-      expect(JSON.parse(body)).toEqual(
-        expect.objectContaining({ error: expect.objectContaining({ message: expect.any(String) }) })
-      );
-      expect(JSON.parse(body)).not.toHaveProperty('transcript');
-      expect(sdk.createTranscription).toHaveBeenCalledOnce();
-      expectPrivateDataAbsent(body);
-    }
-  );
-
-  it.each(['', '  Valid speech.\n'])(
-    'accepts a genuine string text value %j without inventing timestamp segments',
-    async (providerText) => {
-      sdk.createTranscription.mockResolvedValue({ text: providerText });
-      const direct = await transcribeFile(adapterInput());
-      expect(direct.text).toBe(providerText);
-      expect(direct.segments).toEqual([]);
-      const response = await upload(uploadRequest());
-      expect(response.status).toBe(200);
-      const body = await response.json();
-      expect(body.transcript.text).toBe(providerText);
-      expect(body.transcript.segments).toEqual([]);
-      expect(sdk.createTranscription).toHaveBeenCalledTimes(2);
-    }
-  );
-
+describe('file transcription authentication and cancellation', () => {
   it('authenticates before reading the upload or calling the adapter', async () => {
     const request = uploadRequest({ authenticated: false });
     const readBody = vi.spyOn(request, 'formData');

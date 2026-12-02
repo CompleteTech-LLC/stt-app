@@ -110,23 +110,13 @@ function expectNoPrivateLogs() {
   ).not.toContain(privatePrefix);
 }
 
-async function readError(response: Response, checkPrivacy = true): Promise<ApiError> {
+async function readError(response: Response): Promise<ApiError> {
   const body = await response.text();
-  if (checkPrivacy) expect(body).not.toContain(privatePrefix);
+  expect(body).not.toContain(privatePrefix);
   const parsed = JSON.parse(body) as { error: ApiError };
   expect(typeof parsed.error.message).toBe('string');
   expect(parsed.error.message.trim()).not.toBe('');
   return parsed.error;
-}
-
-function expectValidUpstreamStatus(status: unknown) {
-  if (status === undefined) return;
-  expect(typeof status).toBe('number');
-  if (typeof status === 'number') {
-    expect(Number.isInteger(status)).toBe(true);
-    expect(status).toBeGreaterThanOrEqual(400);
-    expect(status).toBeLessThanOrEqual(599);
-  }
 }
 
 const shapes = [
@@ -216,74 +206,72 @@ afterEach(() => {
 });
 
 describe('authenticated provider error privacy', () => {
-  describe.each(['client', 'logs'] as const)('%s exposure', (target) => {
-    it.each(statusCases)(
-      'sanitizes SDK upload fields for upstream HTTP $upstream',
-      async ({ upstream, client, retryable }) => {
-        const messages: string[] = [];
-        for (const shape of shapes) {
-          resetRateLimits();
-          clearObservedLogs();
-          sdk.create.mockReset().mockRejectedValue(sdkError(upstream, shape));
+  it.each(statusCases)(
+    'sanitizes SDK upload fields for upstream HTTP $upstream',
+    async ({ upstream, client, retryable }) => {
+      const messages: string[] = [];
+      for (const shape of shapes) {
+        resetRateLimits();
+        clearObservedLogs();
+        sdk.create.mockReset().mockRejectedValue(sdkError(upstream, shape));
 
-          const response = await transcribe(uploadRequest());
-          expect(response.status, shape).toBe(client);
-          const error = await readError(response, target === 'client');
-          expect(error, shape).toMatchObject({
-            code: 'UPSTREAM_ERROR',
-            retryable,
-            upstreamStatus: upstream
-          });
-          if (upstream === 401) expect(error.message).toBe('OpenAI rejected the server API key.');
-          messages.push(error.message);
-          expect(sdk.create, shape).toHaveBeenCalledTimes(1);
-          expect(upstreamFetch, shape).not.toHaveBeenCalled();
-          expect(logger.error, shape).toHaveBeenCalledWith(
-            'transcription_failed',
-            expect.objectContaining({ code: 'UPSTREAM_ERROR', status: client, retryable })
-          );
-          if (target === 'logs') expectNoPrivateLogs();
-        }
-        if (target === 'client') expect(new Set(messages).size).toBe(1);
+        const response = await transcribe(uploadRequest());
+        expect(response.status, shape).toBe(client);
+        const error = await readError(response);
+        expect(error, shape).toMatchObject({
+          code: 'UPSTREAM_ERROR',
+          retryable,
+          upstreamStatus: upstream
+        });
+        if (upstream === 401) expect(error.message).toBe('OpenAI rejected the server API key.');
+        messages.push(error.message);
+        expect(sdk.create, shape).toHaveBeenCalledTimes(1);
+        expect(upstreamFetch, shape).not.toHaveBeenCalled();
+        expect(logger.error, shape).toHaveBeenCalledWith(
+          'transcription_failed',
+          expect.objectContaining({ code: 'UPSTREAM_ERROR', status: client, retryable })
+        );
+        expectNoPrivateLogs();
       }
-    );
+      expect(new Set(messages).size).toBe(1);
+    }
+  );
 
-    it.each(statusCases)(
-      'sanitizes realtime HTTP fields for upstream HTTP $upstream',
-      async ({ upstream, client, retryable }) => {
-        const messages: string[] = [];
-        for (const shape of shapes) {
-          resetRateLimits();
-          clearObservedLogs();
-          upstreamFetch.mockReset().mockResolvedValue(
-            new Response(JSON.stringify(httpError(shape)), {
-              status: upstream,
-              headers: { 'content-type': 'application/json' }
-            })
-          );
+  it.each(statusCases)(
+    'sanitizes realtime HTTP fields for upstream HTTP $upstream',
+    async ({ upstream, client, retryable }) => {
+      const messages: string[] = [];
+      for (const shape of shapes) {
+        resetRateLimits();
+        clearObservedLogs();
+        upstreamFetch.mockReset().mockResolvedValue(
+          new Response(JSON.stringify(httpError(shape)), {
+            status: upstream,
+            headers: { 'content-type': 'application/json' }
+          })
+        );
 
-          const response = await realtimeCall(realtimeRequest());
-          expect(response.status, shape).toBe(client);
-          const error = await readError(response, target === 'client');
-          expect(error, shape).toMatchObject({
-            code: 'UPSTREAM_ERROR',
-            retryable,
-            upstreamStatus: upstream
-          });
-          if (upstream === 401) expect(error.message).toBe('OpenAI rejected the server API key.');
-          messages.push(error.message);
-          expect(upstreamFetch, shape).toHaveBeenCalledTimes(1);
-          expect(sdk.construct, shape).not.toHaveBeenCalled();
-          expect(logger.error, shape).toHaveBeenCalledWith(
-            'realtime_call_failed',
-            expect.objectContaining({ code: 'UPSTREAM_ERROR', status: client, retryable })
-          );
-          if (target === 'logs') expectNoPrivateLogs();
-        }
-        if (target === 'client') expect(new Set(messages).size).toBe(1);
+        const response = await realtimeCall(realtimeRequest());
+        expect(response.status, shape).toBe(client);
+        const error = await readError(response);
+        expect(error, shape).toMatchObject({
+          code: 'UPSTREAM_ERROR',
+          retryable,
+          upstreamStatus: upstream
+        });
+        if (upstream === 401) expect(error.message).toBe('OpenAI rejected the server API key.');
+        messages.push(error.message);
+        expect(upstreamFetch, shape).toHaveBeenCalledTimes(1);
+        expect(sdk.construct, shape).not.toHaveBeenCalled();
+        expect(logger.error, shape).toHaveBeenCalledWith(
+          'realtime_call_failed',
+          expect.objectContaining({ code: 'UPSTREAM_ERROR', status: client, retryable })
+        );
+        expectNoPrivateLogs();
       }
-    );
-  });
+      expect(new Set(messages).size).toBe(1);
+    }
+  );
 
   it('keeps upstream 401 ahead of timeout-like SDK messages', async () => {
     sdk.create.mockRejectedValue(
@@ -313,11 +301,11 @@ describe('authenticated provider error privacy', () => {
   ])('does not publish an invalid SDK upstream status: %s', async (_label, status) => {
     sdk.create.mockRejectedValue(sdkError(status, 'mixed'));
     const response = await transcribe(uploadRequest());
-    const error = await readError(response, false);
-    expectValidUpstreamStatus(error.upstreamStatus);
+    const error = await readError(response);
+    expect(error.upstreamStatus).toBeUndefined();
     expect(logger.error).toHaveBeenCalled();
     for (const [, metadata] of vi.mocked(logger.error).mock.calls) {
-      expectValidUpstreamStatus(metadata?.upstreamStatus);
+      expect(metadata?.upstreamStatus).toBeUndefined();
     }
     expectNoPrivateLogs();
   });

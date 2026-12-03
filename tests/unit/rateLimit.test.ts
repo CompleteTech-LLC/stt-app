@@ -103,27 +103,26 @@ describe('safety identifier', () => {
     expect(id).toBe(getSafetyIdentifier(authenticated, { trustProxy: true, salt: 'test-salt' }));
   });
 
-  it('never contains the raw client IP', () => {
-    const id = getSafetyIdentifier(viaProxy, { trustProxy: true, salt: 'test-salt' });
+  it('pseudonymizes proxy clients consistently for a given salt', () => {
+    const id = getSafetyIdentifier(viaProxy, { trustProxy: true, salt: 's1' });
     expect(id).toMatch(/^[0-9a-f]{32}$/);
     expect(id).not.toContain('198.51.100.7');
-  });
-
-  it('is stable for a given salt and differs across salts and clients', () => {
-    const a = getSafetyIdentifier(viaProxy, { trustProxy: true, salt: 's1' });
-    expect(getSafetyIdentifier(viaProxy, { trustProxy: true, salt: 's1' })).toBe(a);
-    expect(getSafetyIdentifier(viaProxy, { trustProxy: true, salt: 's2' })).not.toBe(a);
+    expect(getSafetyIdentifier(viaProxy, { trustProxy: true, salt: 's1' })).toBe(id);
+    expect(getSafetyIdentifier(viaProxy, { trustProxy: true, salt: 's2' })).not.toBe(id);
     const other = request({ 'x-forwarded-for': '198.51.100.8' });
-    expect(getSafetyIdentifier(other, { trustProxy: true, salt: 's1' })).not.toBe(a);
+    expect(getSafetyIdentifier(other, { trustProxy: true, salt: 's1' })).not.toBe(id);
   });
 
   it('is omitted when clients cannot be distinguished', () => {
     expect(getSafetyIdentifier(viaProxy, { trustProxy: false, salt: 's1' })).toBeUndefined();
   });
 
-  it('works with the per-process random salt when none is configured', () => {
+  it('keeps identifiers stable across requests without a configured salt', () => {
     vi.stubEnv('TRUST_PROXY', 'true');
-    expect(getSafetyIdentifier(viaProxy)).toMatch(/^[0-9a-f]{32}$/);
+    vi.stubEnv('SAFETY_IDENTIFIER_SALT', undefined);
+    const id = getSafetyIdentifier(viaProxy);
+    expect(id).toMatch(/^[0-9a-f]{32}$/);
+    expect(getSafetyIdentifier(viaProxy.clone())).toBe(id);
   });
 });
 

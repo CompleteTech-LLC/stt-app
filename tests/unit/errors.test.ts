@@ -303,46 +303,6 @@ describe('provider error boundaries', () => {
     resetRateLimits();
   });
 
-  it.each(
-    [401, 403, 429, 500, 503].flatMap((status) =>
-      ['timeout', 'timed out'].map((wording) => [status, wording] as const)
-    )
-  )('maps SDK HTTP %i containing %s independently of its message', async (status, wording) => {
-    syntheticSdk.create.mockRejectedValueOnce(
-      Object.assign(new Error(`${marker}-${wording}`), {
-        status,
-        error: { message: `${marker}-nested`, code: `${marker}-code` }
-      })
-    );
-    const errorLog = vi.spyOn(console, 'error');
-    const infoLog = vi.spyOn(console, 'info');
-    const response = await transcribe(uploadRequest());
-    const body = await response.text();
-
-    expect(response.status).toBe(status === 401 ? 503 : 502);
-    expect(JSON.parse(body)).toEqual({
-      error: {
-        code: 'UPSTREAM_ERROR',
-        message:
-          status === 401
-            ? 'OpenAI rejected the server API key.'
-            : `OpenAI transcription service returned HTTP ${status}. Check the OpenAI project configuration and access, or retry later.`,
-        retryable: status >= 500,
-        upstreamStatus: status
-      }
-    });
-    expect(syntheticSdk.create).toHaveBeenCalledTimes(1);
-    expect(errorLog).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(String(errorLog.mock.calls[0][0]))).toMatchObject({
-      event: 'transcription_failed',
-      code: 'UPSTREAM_ERROR',
-      status: status === 401 ? 503 : 502,
-      retryable: status >= 500
-    });
-    expect(body).not.toContain(marker);
-    expect(JSON.stringify([...errorLog.mock.calls, ...infoLog.mock.calls])).not.toContain(marker);
-  });
-
   it.each(routes.flatMap((route) => reasons.map(([label, reason]) => ({ route, label, reason }))))(
     '$route.name pre-abort with $label reason stops before the body or upstream',
     async ({ route, reason }) => {

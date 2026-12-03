@@ -147,12 +147,17 @@ describe('authenticated SDK provider status precedence', () => {
       const response = await POST(uploadRequest());
       const text = await response.text();
       expect(response.status).toBe(expectedStatus);
-      expect(JSON.parse(text)).toMatchObject({
-        error: { code: 'UPSTREAM_ERROR', retryable, upstreamStatus: upstream }
+      expect(JSON.parse(text)).toEqual({
+        error: {
+          code: 'UPSTREAM_ERROR',
+          message:
+            upstream === 401
+              ? 'OpenAI rejected the server API key.'
+              : `OpenAI transcription service returned HTTP ${upstream}. Check the OpenAI project configuration and access, or retry later.`,
+          retryable,
+          upstreamStatus: upstream
+        }
       });
-      if (upstream === 401) {
-        expect(JSON.parse(text).error.message).toBe('OpenAI rejected the server API key.');
-      }
       expect(clientFactory.create).toHaveBeenCalledTimes(1);
       expectSyntheticSdkTransport(transport);
       expect(fetch).not.toHaveBeenCalled();

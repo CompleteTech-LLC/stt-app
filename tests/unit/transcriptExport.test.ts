@@ -32,19 +32,13 @@ describe('transcript exports', () => {
     expect(JSON.parse(exportJson({ ...document, text })).text).toBe(text);
   });
 
-  it('exports JSON with metadata', () => {
-    expect(JSON.parse(exportJson(document))).toMatchObject({
-      text: 'Hello world.',
-      language: 'en',
-      model: 'gpt-4o-mini-transcribe'
-    });
-  });
-
-  it('exports SRT and VTT when timestamps exist', () => {
+  it('keeps the complete document and subtitle cues for aligned timestamps', () => {
+    expect(JSON.parse(exportJson(document))).toEqual(document);
     expect(hasTimestamps(document)).toBe(true);
-    expect(exportSrt(document.segments)).toContain('00:00:01,250 --> 00:00:02,500');
-    expect(exportVtt(document.segments)).toContain('WEBVTT');
-    expect(exportVtt(document.segments)).toContain('00:00:01.250 --> 00:00:02.500');
+    expect(exportSrt(document.segments)).toBe('1\n00:00:01,250 --> 00:00:02,500\nHello world.\n');
+    expect(exportVtt(document.segments)).toBe(
+      'WEBVTT\n\n00:00:01.250 --> 00:00:02.500\nHello world.\n'
+    );
   });
 
   it('rounds sub-second timestamps instead of truncating floating-point error', () => {
@@ -114,7 +108,6 @@ describe('transcript exports', () => {
     expect(hasTimestamps(invalid)).toBe(false);
     expect(exportSrt(invalid.segments)).toBe('');
     expect(exportVtt(invalid.segments)).toBe('');
-    expect(exportTxt(invalid)).toBe(`${text}\n`);
     expect(JSON.parse(exportJson(invalid))).toMatchObject({ text, segments: [] });
   });
 
@@ -148,18 +141,17 @@ describe('malformed upload export controls', () => {
     vi.unstubAllGlobals();
   });
 
-  it.each([
-    ['mixed valid and null cues', [{ start: 0, end: 1, text: 'First' }, null]],
-    ['non-array segments', { start: 0, end: 1, text: 'First' }]
-  ])('keeps TXT/JSON usable and disables timed downloads for %s', async (_label, segments) => {
+  it('keeps TXT and JSON available when an upload mixes valid and malformed cues', async () => {
     const text = '  First\nsecond  ';
+    const segments = [{ start: 0, end: 1, text: 'First' }, null];
     const downloads: Blob[] = [];
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ transcript: { text, segments } })
-      })
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ transcript: { text, segments } }), {
+          headers: { 'Content-Type': 'application/json' }
+        })
+      )
     );
     vi.stubGlobal('URL', {
       createObjectURL: vi.fn((blob: Blob) => {

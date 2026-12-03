@@ -191,15 +191,6 @@ describe('ordered live utterances', () => {
     expect(items.update('A', 'final', 'first final')).toBe('first final second final');
   });
 
-  it('does not append a repeated completion after an item has been committed', () => {
-    const items = new LiveUtterances();
-    items.register('A', null);
-    items.register('B', 'A');
-    expect(items.update('A', 'final', 'first')).toBe('first');
-    expect(items.update('A', 'final', 'first')).toBe('');
-    expect(items.update('B', 'final', 'second')).toBe('second');
-  });
-
   it('fences late conflicting deltas for committed and empty items', () => {
     const items = new LiveUtterances();
     items.register('A', null);
@@ -260,9 +251,12 @@ describe('ordered live utterances', () => {
 
     const resolved = new LiveUtterances();
     resolved.register('A', null);
+    resolved.register('B', 'A');
     expect(resolved.update('A', 'final', 'first', 'event-1')).toBe('first');
+    expect(resolved.update('A', 'final', 'first')).toBe('');
     expect(resolved.update('A', 'final', 'first', 'event-2')).toBe('');
     expect(resolved.error).toBe('');
+    expect(resolved.update('B', 'final', 'second')).toBe('second');
     expect(resolved.update('A', 'final', 'different', 'event-3')).toBe('');
     expect(resolved.error).toMatch(/terminal item.*conflicting/);
 
@@ -424,16 +418,6 @@ describe('ordered live utterances', () => {
     expect(items.update('C', 'final', 'third', undefined, 'B')).toBe('third');
   });
 
-  it('stops on an event limit without erasing pending text', () => {
-    const items = new LiveUtterances();
-    items.register('A', null);
-    items.update('A', 'partial', 'saved', 'event-0');
-    for (let index = 1; index < 4096; index++) items.update('A', 'partial', '', `event-${index}`);
-    expect(items.update('A', 'partial', 'refused', 'event-4096')).toBe('');
-    expect(items.error).toMatch(/event limit/);
-    expect(items.finish()).toBe('saved');
-  });
-
   it('shares bounded identities between registration payloads and transcription events', () => {
     const items = new LiveUtterances();
     items.update('B', 'final', 'second', 'event-B');
@@ -452,18 +436,25 @@ describe('ordered live utterances', () => {
     expect(registrations.error).toMatch(/event ID.*reused/);
   });
 
-  it('includes registration identities in the session event and payload limits', () => {
-    const items = new LiveUtterances();
-    items.register('A', null);
-    items.update('A', 'partial', 'saved', 'transcription');
-    for (let index = 1; index < 4096; index++) {
-      expect(items.trackEvent(`registration-${index}`, '{}')).toBe('accepted');
+  it('shares the event limit and keeps exact replays harmless at capacity', () => {
+    for (const overflow of ['registration', 'transcription']) {
+      const items = new LiveUtterances();
+      items.update('A', 'partial', 'saved', 'first', null);
+      for (let index = 0; index < 4094; index++) items.trackEvent(`registration-${index}`, '{}');
+      items.update('A', 'partial', ' draft', 'last');
+      expect(items.preview()).toBe('saved draft');
+      expect(items.trackEvent('registration-0', '{}')).toBe('duplicate');
+      expect(items.update('A', 'partial', ' draft', 'last')).toBe('');
+      expect(items.error).toBe('');
+
+      if (overflow === 'registration') {
+        expect(items.trackEvent('overflow', '{}')).toBe('rejected');
+      } else {
+        expect(items.update('A', 'partial', 'refused', 'overflow')).toBe('');
+      }
+      expect(items.error).toMatch(/event limit/);
+      expect(items.finish()).toBe('saved draft');
     }
-    expect(items.trackEvent('registration-1', '{}')).toBe('duplicate');
-    expect(items.error).toBe('');
-    expect(items.trackEvent('one-too-many', '{}')).toBe('rejected');
-    expect(items.error).toMatch(/event limit/);
-    expect(items.finish()).toBe('saved');
 
     const payload = new LiveUtterances();
     payload.update('A', 'partial', 'draft', undefined, null);

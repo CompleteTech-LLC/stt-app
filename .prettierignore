@@ -1,2 +1,4 @@
 .next/
 .next-auth-unconfigured/
+# Vendored Cloudflare skill files match the pinned upstream blobs.
+/.agents/skills/agents-sdk/

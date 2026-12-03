@@ -591,6 +591,8 @@ describe('live capture resource ownership', () => {
         target: { files: [new File(['audio'], 'old.mp3', { type: 'audio/mpeg' })] }
       });
       fireEvent.click(screen.getByRole('button', { name: 'Transcribe file' }));
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0][0]).toBe('/api/transcribe');
       const oldSignal = fetchMock.mock.calls[0][1]?.signal as AbortSignal;
       let expected = '';
       if (action === 'clear') fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
@@ -612,14 +614,22 @@ describe('live capture resource ownership', () => {
         fireEvent.change(input, {
           target: { files: [new File(['audio'], 'new.mp3', { type: 'audio/mpeg' })] }
         });
-        fireEvent.click(screen.getByRole('button', { name: 'Transcribe file' }));
+        expect(oldSignal.aborted).toBe(true);
+        const transcribe = screen.getByRole('button', { name: 'Transcribe file' });
+        expect(transcribe).toBeEnabled();
+        fireEvent.click(transcribe);
         await waitFor(() => expect(screen.getByLabelText('Transcript text')).toHaveValue(expected));
+        expect(fetchMock).toHaveBeenCalledTimes(2);
       }
-      if (action === 'unmount') view.unmount();
+      if (action === 'unmount') {
+        view.unmount();
+        render(<SttApp />);
+        expected = 'New mount';
+        fireEvent.change(screen.getByLabelText('Transcript text'), { target: { value: expected } });
+      }
       expect(oldSignal.aborted).toBe(true);
       await resolveDeferred(pending, transcriptResponse('stale upload'));
-      if (action !== 'unmount')
-        expect(screen.getByLabelText('Transcript text')).toHaveValue(expected);
+      expect(screen.getByLabelText('Transcript text')).toHaveValue(expected);
       if (action === 'new live') {
         act(() =>
           peers[0].channel.emit({
@@ -630,6 +640,7 @@ describe('live capture resource ownership', () => {
           })
         );
         expect(screen.getByLabelText('Transcript text')).toHaveValue('New speech more');
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       }
     }
   );

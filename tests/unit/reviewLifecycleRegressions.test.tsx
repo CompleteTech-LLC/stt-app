@@ -192,15 +192,11 @@ function final(peer: TestPeer, itemId: string, text: string, previous: string | 
   });
 }
 
-function chooseFile(name = 'synthetic.mp3') {
-  fireEvent.change(screen.getByLabelText(/Audio and video files accepted/), {
-    target: { files: [new File(['synthetic audio'], name, { type: 'audio/mpeg' })] }
-  });
-}
-
-function beginUpload(name?: string) {
+function beginUpload() {
   fireEvent.click(screen.getByRole('tab', { name: 'File Upload' }));
-  chooseFile(name);
+  fireEvent.change(screen.getByLabelText(/Audio and video files accepted/), {
+    target: { files: [new File(['synthetic audio'], 'synthetic.mp3', { type: 'audio/mpeg' })] }
+  });
   fireEvent.click(screen.getByRole('button', { name: 'Transcribe file' }));
 }
 
@@ -255,70 +251,6 @@ afterEach(async () => {
 });
 
 describe('upload ownership', () => {
-  it.each(['edit', 'clear'] as const)('ignores a pending upload after %s', async (change) => {
-    const pending = deferred(response('obsolete upload'));
-    fileResponses.push(() => pending.promise);
-    render(<SttApp />);
-    beginUpload();
-    expect(fileCalls()).toHaveLength(1);
-
-    if (change === 'edit') {
-      fireEvent.change(screen.getByLabelText('Transcript text'), { target: { value: 'new edit' } });
-    } else {
-      fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
-    }
-    await settle(pending, response('obsolete upload'));
-    expect(screen.getByLabelText('Transcript text')).toHaveValue(
-      change === 'edit' ? 'new edit' : ''
-    );
-  });
-
-  it('does not overwrite or fence a live session started after the upload', async () => {
-    const pending = deferred(response('obsolete upload'));
-    fileResponses.push(() => pending.promise);
-    realtimeResponses.push(() => Promise.resolve(answer()));
-    render(<SttApp />);
-    beginUpload();
-    const peer = await beginLive();
-    final(peer, 'first', 'fresh one', null);
-    await settle(pending, response('obsolete upload'));
-    final(peer, 'second', 'fresh two', 'first');
-    expect(screen.getByLabelText('Transcript text')).toHaveValue('fresh one fresh two');
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
-
-  it('allows a newer selected file to supersede an outstanding upload', async () => {
-    const first = deferred(response('first upload'));
-    const second = deferred(response('second upload'));
-    fileResponses.push(
-      () => first.promise,
-      () => second.promise
-    );
-    render(<SttApp />);
-    beginUpload('first.mp3');
-    chooseFile('second.mp3');
-    expect(screen.getByRole('button', { name: 'Transcribe file' })).toBeEnabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Transcribe file' }));
-    expect(fileCalls()).toHaveLength(2);
-    await settle(second, response('second upload'));
-    await settle(first, response('first upload'));
-    expect(screen.getByLabelText('Transcript text')).toHaveValue('second upload');
-  });
-
-  it('does not affect a remounted workspace when an old upload resolves', async () => {
-    const pending = deferred(response('old mount'));
-    fileResponses.push(() => pending.promise);
-    const oldMount = render(<SttApp />);
-    beginUpload();
-    const signal = fileCalls()[0]?.[1]?.signal as AbortSignal | undefined;
-    oldMount.unmount();
-    if (signal) expect(signal.aborted).toBe(true);
-    render(<SttApp />);
-    fireEvent.change(screen.getByLabelText('Transcript text'), { target: { value: 'new mount' } });
-    await settle(pending, response('old mount'));
-    expect(screen.getByLabelText('Transcript text')).toHaveValue('new mount');
-  });
-
   it('lets a still-owned upload intentionally replace an existing live draft', async () => {
     const pending = deferred(response('replacement upload'));
     realtimeResponses.push(() => Promise.resolve(answer()));
